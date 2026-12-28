@@ -19,7 +19,7 @@ function M.new(identity, options)
 		assert(type(timeout) == "number" and timeout > 0, "Zellij request timeout must be positive")
 		local expect_output = options.expect_output
 		local pipe, timer, finished = nil, nil, false
-		local function finish(error, output, response, disconnected)
+		local function finish(error, output, response, disconnected, unsent)
 			if finished then
 				return
 			end
@@ -34,7 +34,7 @@ function M.new(identity, options)
 				pipe:close()
 			end
 			vim.schedule(function()
-				complete(error, output, response, disconnected)
+				complete(error, output, response, disconnected, unsent)
 			end)
 		end
 		local function cancel()
@@ -46,7 +46,7 @@ function M.new(identity, options)
 			return cancel
 		end
 		if not stat or stat.type ~= "socket" or stat.dev ~= device or stat.ino ~= inode then
-			finish("Zellij session socket changed; reconnect before sending another request", nil, nil, true)
+			finish("Zellij session socket changed; reconnect before sending another request", nil, nil, true, true)
 			return cancel
 		end
 		local encoded, frame = pcall(function()
@@ -71,7 +71,7 @@ function M.new(identity, options)
 				return
 			end
 			if error then
-				finish("Cannot connect to Zellij: " .. error, nil, nil, true)
+				finish("Cannot connect to Zellij: " .. error, nil, nil, true, true)
 				return
 			end
 			pipe:read_start(function(read_error, bytes)
@@ -128,7 +128,7 @@ function M.new(identity, options)
 	end
 
 	---Run a coroutine of reads followed by at most one mutation.
-	---Only explicitly read-only prefixes can restart after a transport failure.
+	---Restart only reads or operations known to have failed before write.
 	function client:sequence(run, options, complete)
 		local deadline = vim.uv.hrtime() + (options.timeout_ms or 2000) * 1000000
 		local worker, version, retried, finished, timer
@@ -213,11 +213,11 @@ function M.new(identity, options)
 				return finish("Zellij sequence timed out")
 			end
 			request = vim.tbl_extend("force", request or {}, { timeout_ms = budget })
-			self:request(action, request, function(err, value, _, disconnected)
+			self:request(action, request, function(err, value, _, disconnected, unsent)
 				if version ~= generation or closed then
 					return finish(err or "Zellij sequence superseded")
 				end
-				if disconnected and request.read_only and not retried and options.resolve then
+				if disconnected and (request.read_only or unsent) and not retried and options.resolve then
 					refresh()
 				elseif err or not request.read_only then
 					finish(err)

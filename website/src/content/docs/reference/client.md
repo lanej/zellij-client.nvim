@@ -60,9 +60,9 @@ The transport sends Action requests. The generated codec also exposes applicatio
 
 Yield an action and request options from `run`. Mark each safe query with
 `read_only = true` and use the returned output inside the coroutine. The first
-unmarked action ends the sequence. Its outcome can be unknown and it is never retried.
+unmarked action ends the sequence. A mutation can reconnect once before any write. After a write attempt it is never replayed.
 
-On a read transport failure the client calls `options.resolve(remaining_ms, done)`
+On a read transport failure or a known pre-write failure the client calls `options.resolve(remaining_ms, done)`
 once. Call `done({path, device, inode})` or `done(nil, error)` on the main loop.
 A new identity restarts the coroutine from the beginning, invalidating older
 sequences. Keep derived state local to the coroutine and avoid side effects
@@ -88,9 +88,9 @@ vim.api.nvim_create_autocmd("VimLeavePre", {
 ```
 
 Reuse the client for subsequent moves. Directions are `left`, `right`, `up`, `down` and `previous`.
-The client checks ownership twice, including for in-place scrollback editors missing from the client listing.
+One focus request carries the source terminal ID. The server checks ownership on its screen thread, including for in-place scrollback editors.
 Ambiguous clients report an error. Stale focus and fullscreen panes skip the move without error.
-The checks and final action are separate server requests.
+Update the runtime and restart older sessions before using this action. There is no unguarded fallback.
 
 `current(options)` reads `ZELLIJ_PANE_ID` unless you supply `terminal_id`.
 It runs the external `zellij-context socket` helper once on setup and asynchronously during recovery.
