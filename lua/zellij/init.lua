@@ -2,7 +2,8 @@ local wire = require("zellij.protobuf")
 local M = {}
 
 ---Create a client for a resolved socket identity: { path, device, inode }.
-function M.new(identity)
+function M.new(identity, options)
+	options = options or {}
 	local path, device, inode = unpack(identity)
 	local active, closed = {}, false
 	local client = {}
@@ -228,6 +229,16 @@ function M.new(identity)
 		start()
 	end
 
+	function client:move_focus(direction, complete)
+		local pane = options.terminal_id
+		if not pane then
+			return complete("Missing Zellij terminal ID")
+		end
+		self:sequence(function()
+			require("zellij.navigation")(pane, direction)
+		end, { resolve = options.resolve, timeout_ms = options.timeout_ms }, complete)
+	end
+
 	---Cancel outstanding requests and prevent new ones.
 	function client:close()
 		closed = true
@@ -237,6 +248,21 @@ function M.new(identity)
 		end
 	end
 	return client
+end
+
+function M.current(options)
+	options = options or {}
+	local pane = tonumber(options.terminal_id or vim.env.ZELLIJ_PANE_ID)
+	if not pane or pane < 0 or pane % 1 ~= 0 then
+		return nil, "Invalid Zellij terminal ID"
+	end
+	local resolve = options.resolve or require("zellij.session")
+	local timeout = options.timeout_ms or 2000
+	local identity, err = resolve(timeout)
+	if not identity then
+		return nil, err or "Cannot resolve Zellij session"
+	end
+	return M.new(identity, { terminal_id = pane, resolve = resolve, timeout_ms = timeout })
 end
 
 return M

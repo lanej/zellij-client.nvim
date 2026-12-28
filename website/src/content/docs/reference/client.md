@@ -70,3 +70,31 @@ before the final action. The original `options.timeout_ms` budget (default 2000)
 covers discovery and all requests. `complete(error)` receives nil on success.
 Single requests also expose an optional fourth callback argument, true for a
 transport failure. They never automatically replay.
+
+## Navigate from the current terminal
+
+```lua
+local client, err = require("zellij").current()
+if not client then
+    return vim.notify(err, vim.log.levels.WARN)
+end
+client:move_focus("left", function(failure)
+    if failure then vim.notify(failure, vim.log.levels.WARN) end
+end)
+vim.api.nvim_create_autocmd("VimLeavePre", {
+    once = true,
+    callback = function() client:close() end,
+})
+```
+
+Reuse the client for subsequent moves. Directions are `left`, `right`, `up`, `down` and `previous`.
+The client checks ownership twice, including for in-place scrollback editors missing from the client listing.
+Ambiguous clients report an error. Stale focus and fullscreen panes skip the move without error.
+The checks and final action are separate server requests.
+
+`current(options)` reads `ZELLIJ_PANE_ID` unless you supply `terminal_id`.
+It runs the external `zellij-context socket` helper once on setup and asynchronously during recovery.
+For a different discovery mechanism, supply `resolve(timeout_ms, done)`. On startup, done is absent
+and the resolver returns the identity or nil and an error. During recovery, call done with those values
+on the main loop. The default timeout is 2000 ms. If you already have the identity, pass
+`new(identity, { terminal_id = id, resolve = resolver })` to skip discovery.
