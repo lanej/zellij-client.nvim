@@ -55,3 +55,18 @@ Cancellation closes the request's timer and connection and schedules its callbac
 ## Transport scope
 
 The transport sends Action requests. The generated codec also exposes application-control, pane-mirror and plugin-pipe messages, but this package does not implement their streaming or pipe-release lifecycles.
+
+## `client:sequence(run, options, complete)`
+
+Yield an action and request options from `run`. Mark each safe query with
+`read_only = true` and use the returned output inside the coroutine. The first
+unmarked action ends the sequence. Its outcome can be unknown and it is never retried.
+
+On a read transport failure the client calls `options.resolve(remaining_ms, done)`
+once. Call `done({path, device, inode})` or `done(nil, error)` on the main loop.
+A new identity restarts the coroutine from the beginning, invalidating older
+sequences. Keep derived state local to the coroutine and avoid side effects
+before the final action. The original `options.timeout_ms` budget (default 2000)
+covers discovery and all requests. `complete(error)` receives nil on success.
+Single requests also expose an optional fourth callback argument, true for a
+transport failure. They never automatically replay.

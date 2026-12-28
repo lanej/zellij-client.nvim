@@ -116,3 +116,52 @@ for _, mode in ipairs({ "query", "error", "malformed", "timeout", "cancel", "clo
 	check(mode)
 end
 print("PASS: reusable Zellij client handles fragmented replies, errors, cancellation, close, and uncertain timeouts")
+
+local function sequence(mode)
+	local client = zellij.new({ "/missing", 1, 2 })
+	local requests, resolutions, runs, completions = 0, 0, 0, 0
+	local result
+	function client:request(action, options, done)
+		requests = requests + 1
+		assert(options.timeout_ms > 0 and options.timeout_ms <= 2000)
+		if
+			mode == "persistent"
+			or (mode == "recover" and requests == 2)
+			or (mode == "mutation" and action.focus_last_pane)
+		then
+			done("lost", nil, nil, true)
+		elseif mode == "server" then
+			done("lost", nil, { log_error = {} })
+		else
+			done(nil, tostring(runs))
+		end
+	end
+	client:sequence(function()
+		runs = runs + 1
+		for _ = 1, 2 do
+			local output = coroutine.yield({ list_clients = {} }, { read_only = true, expect_output = true })
+			assert(output == tostring(runs))
+		end
+		coroutine.yield({ focus_last_pane = {} })
+	end, {
+		resolve = function(_, done)
+			resolutions = resolutions + 1
+			done({ "/replacement", 1, 3 })
+		end,
+	}, function(err)
+		completions = completions + 1
+		result = err
+	end)
+	assert(completions == 1)
+	if mode == "recover" then
+		assert(not result and resolutions == 1 and runs == 2 and requests == 5)
+	elseif mode == "persistent" then
+		assert(result == "lost" and resolutions == 1 and requests == 2)
+	else
+		assert(result == "lost" and resolutions == 0 and requests == (mode == "mutation" and 3 or 1))
+	end
+	client:close()
+end
+for _, mode in ipairs({ "recover", "persistent", "mutation", "server" }) do
+	sequence(mode)
+end
