@@ -6,6 +6,7 @@ function M.new(identity)
 	local path, device, inode = unpack(identity)
 	local active, closed = {}, false
 	local client = {}
+	local generation = 0
 
 	---Send one generated Action table without retrying it.
 	---Options: terminal_id, client_id, expect_output, timeout_ms (default 2000).
@@ -17,7 +18,7 @@ function M.new(identity)
 		assert(type(timeout) == "number" and timeout > 0, "Zellij request timeout must be positive")
 		local expect_output = options.expect_output
 		local pipe, timer, finished = nil, nil, false
-		local function finish(error, output, response)
+		local function finish(error, output, response, disconnected)
 			if finished then
 				return
 			end
@@ -32,7 +33,7 @@ function M.new(identity)
 				pipe:close()
 			end
 			vim.schedule(function()
-				complete(error, output, response)
+				complete(error, output, response, disconnected)
 			end)
 		end
 		local function cancel()
@@ -44,7 +45,7 @@ function M.new(identity)
 			return cancel
 		end
 		if not stat or stat.type ~= "socket" or stat.dev ~= device or stat.ino ~= inode then
-			finish("Zellij session socket changed; reconnect before sending another request")
+			finish("Zellij session socket changed; reconnect before sending another request", nil, nil, true)
 			return cancel
 		end
 		local encoded, frame = pcall(function()
@@ -69,7 +70,7 @@ function M.new(identity)
 				return
 			end
 			if error then
-				finish("Cannot connect to Zellij: " .. error)
+				finish("Cannot connect to Zellij: " .. error, nil, nil, true)
 				return
 			end
 			pipe:read_start(function(read_error, bytes)
@@ -77,7 +78,7 @@ function M.new(identity)
 					return
 				end
 				if read_error or not bytes then
-					finish("Zellij connection was lost; request outcome may be unknown")
+					finish("Zellij connection was lost; request outcome may be unknown", nil, nil, true)
 					return
 				end
 				local decoded, decode_error = pcall(function()
@@ -114,7 +115,7 @@ function M.new(identity)
 			end)
 			pipe:write(frame, function(write_error)
 				if not finished and write_error then
-					finish("Zellij request write failed: " .. write_error)
+					finish("Zellij request write failed: " .. write_error, nil, nil, true)
 				end
 			end)
 		end)
@@ -123,6 +124,108 @@ function M.new(identity)
 			finish("Zellij request timed out; outcome may be unknown")
 		end, timeout)
 		return cancel
+	end
+
+	---Run a coroutine of reads followed by at most one mutation.
+	---Only explicitly read-only prefixes can restart after a transport failure.
+	function client:sequence(run, options, complete)
+		local deadline = vim.uv.hrtime() + (options.timeout_ms or 2000) * 1000000
+		local worker, version, retried, finished, timer
+		local function remaining()
+			return math.ceil((deadline - vim.uv.hrtime()) / 1000000)
+		end
+		local function finish(err)
+			if finished then
+				return
+			end
+			finished = true
+			active[finish] = nil
+			if timer and not timer:is_closing() then
+				timer:close()
+			end
+			complete(err)
+		end
+		local step
+		local function start()
+			worker = coroutine.create(run)
+			version = generation
+			step()
+		end
+		local function refresh()
+			retried = true
+			local budget = remaining()
+			if budget <= 0 then
+				return finish("Zellij sequence timed out")
+			end
+			timer = vim.defer_fn(function()
+				finish("Zellij resolution timed out")
+			end, budget)
+			active[finish] = function()
+				finish("Zellij client is closed")
+			end
+			local function resolved(identity, err)
+				if finished or not active[finish] then
+					return
+				end
+				active[finish] = nil
+				timer:close()
+				timer = nil
+				if not identity then
+					return finish(err or "Cannot resolve Zellij session")
+				end
+				if version ~= generation or remaining() <= 0 then
+					return finish("Zellij resolution expired")
+				end
+				if
+					type(identity) ~= "table"
+					or type(identity[1]) ~= "string"
+					or type(identity[2]) ~= "number"
+					or type(identity[3]) ~= "number"
+				then
+					return finish("Invalid Zellij socket identity")
+				end
+				path, device, inode = unpack(identity)
+				generation = generation + 1
+				start()
+			end
+			local ok, err = pcall(options.resolve, budget, resolved)
+			if not ok then
+				finish(tostring(err))
+			end
+		end
+		step = function(output)
+			if finished then
+				return
+			end
+			if closed or version ~= generation then
+				return finish("Zellij sequence superseded")
+			end
+			local ok, action, request = coroutine.resume(worker, output)
+			if not ok then
+				return finish(tostring(action))
+			end
+			if coroutine.status(worker) == "dead" then
+				return finish()
+			end
+			local budget = remaining()
+			if budget <= 0 then
+				return finish("Zellij sequence timed out")
+			end
+			request = vim.tbl_extend("force", request or {}, { timeout_ms = budget })
+			self:request(action, request, function(err, value, _, disconnected)
+				if version ~= generation or closed then
+					return finish(err or "Zellij sequence superseded")
+				end
+				if disconnected and request.read_only and not retried and options.resolve then
+					refresh()
+				elseif err or not request.read_only then
+					finish(err)
+				else
+					step(value)
+				end
+			end)
+		end
+		start()
 	end
 
 	---Cancel outstanding requests and prevent new ones.
