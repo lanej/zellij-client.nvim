@@ -3,7 +3,7 @@ title: zellij-client.nvim
 description: Send native Zellij actions from Neovim without starting a process for each request.
 ---
 
-Send native Zellij actions from Neovim over a Unix socket. Use the full generated protobuf contract, receive asynchronous replies, and keep navigation policy in your own integration.
+Send native Zellij actions from Neovim over a Unix socket. Use the pane navigation API for focus changes or send actions directly through the generated protobuf contract.
 
 The client was extracted from [my dotfiles](https://github.com/lanej/dotfiles) after removing command startup from editor-to-pane navigation. It installs no key mappings and requires no setup call.
 

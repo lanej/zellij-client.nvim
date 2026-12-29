@@ -165,3 +165,4 @@ end
 for _, mode in ipairs({ "recover", "persistent", "mutation", "server" }) do
 	sequence(mode)
 end
+dofile("tests/navigation.lua")
