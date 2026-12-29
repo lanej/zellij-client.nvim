@@ -1,6 +1,6 @@
 # zellij-client.nvim
 
-Asynchronous native Zellij actions and the full generated protobuf contract for Neovim. Requests use Unix sockets directly, without per-request subprocesses or automatic replay. Use `require("zellij").current()` for pane-aware navigation with the zellij-context helper or a custom resolver.
+Asynchronous native Zellij actions and the full generated protobuf contract for Neovim. Requests use Unix sockets directly, without per-request subprocesses or automatic replay. Use `require("zellij").current()` for pane-aware navigation using the session ID and socket path exported by the server.
 
 [Documentation](https://lanej.io/zellij-client.nvim/) · [Get started](https://lanej.io/zellij-client.nvim/getting-started/) · [Client API](https://lanej.io/zellij-client.nvim/reference/client/)
 

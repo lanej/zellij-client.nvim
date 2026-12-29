@@ -49,6 +49,22 @@ local function check(mode)
 	end)
 	local stat = assert(vim.uv.fs_lstat(path))
 	local client = zellij.new({ path, stat.dev, stat.ino })
+	if mode == "query" then
+		local resolve = require("zellij.session")
+		local old_path, old_id = vim.env.ZELLIJ_SOCKET_PATH, vim.env.ZELLIJ_SESSION_ID
+		vim.env.ZELLIJ_SOCKET_PATH = path
+		vim.env.ZELLIJ_SESSION_ID = "wrong"
+		assert(not resolve(100))
+		vim.env.ZELLIJ_SESSION_ID = vim.fs.basename(path)
+		local expected = { path, stat.dev, stat.ino }
+		assert(vim.deep_equal(resolve(100), expected))
+		local recovered
+		resolve(100, function(identity)
+			recovered = identity
+		end)
+		assert(vim.deep_equal(recovered, expected))
+		vim.env.ZELLIJ_SOCKET_PATH, vim.env.ZELLIJ_SESSION_ID = old_path, old_id
+	end
 	local replies, response_error, output, raw = 0, nil, nil, nil
 	local cancel = client:request({ query_tab_names = {} }, {
 		terminal_id = 0,
