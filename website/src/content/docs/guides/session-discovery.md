@@ -3,7 +3,7 @@ title: Session discovery
 description: Choose a resolver and verify the active pane before moving focus.
 ---
 
-For navigation, call `require("zellij").current()` once during editor setup. The default resolver runs the external `zellij-context socket` helper to read the session index and validate the owned socket. Use a [custom resolver](../../reference/client/) if that helper is unavailable.
+For navigation, call `require("zellij").current()` once during editor setup. The default resolver checks that `ZELLIJ_SESSION_ID` matches the basename of `ZELLIJ_SOCKET_PATH`, then validates socket type and ownership. It repeats these checks on recovery without launching a process. If both variables are absent, it uses `zellij-context socket` for older sessions. A partial or invalid pair fails closed. You can also supply a [custom resolver](../../reference/client/).
 
 For raw requests, pass a resolved identity `{ path, device, inode }` to `require("zellij").new(identity)`. Each request validates the socket before sending bytes.
 

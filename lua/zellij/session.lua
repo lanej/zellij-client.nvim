@@ -16,7 +16,26 @@ local function decode(result)
 	return identity
 end
 
+local function from_env(path, id)
+	if not path or not id or path:sub(1, 1) ~= "/" or path:match("([^/]+)$") ~= id then
+		return nil, "Invalid ZELLIJ_SOCKET_PATH or ZELLIJ_SESSION_ID"
+	end
+	local stat = vim.uv.fs_lstat(path)
+	if not stat or stat.type ~= "socket" or stat.uid ~= vim.uv.getuid() then
+		return nil, "Zellij socket missing or not owned by the current user"
+	end
+	return { path, stat.dev, stat.ino }
+end
+
 return function(timeout, done)
+	local path, id = vim.env.ZELLIJ_SOCKET_PATH, vim.env.ZELLIJ_SESSION_ID
+	if path or id then
+		if done then
+			return done(from_env(path, id))
+		end
+		return from_env(path, id)
+	end
+	-- Compatibility with servers predating the pane environment exports.
 	if not done then
 		local ok, result = pcall(function()
 			return vim.system(command, { text = true, timeout = timeout }):wait()

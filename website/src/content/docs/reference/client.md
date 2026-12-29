@@ -93,7 +93,7 @@ Ambiguous clients report an error. Stale focus and fullscreen panes skip the mov
 Update the runtime and restart older sessions before using this action. There is no unguarded fallback.
 
 `current(options)` reads `ZELLIJ_PANE_ID` unless you supply `terminal_id`.
-It runs the external `zellij-context socket` helper once on setup and asynchronously during recovery.
+The default resolver uses `ZELLIJ_SOCKET_PATH` and `ZELLIJ_SESSION_ID`. Only sessions without either variable need the external `zellij-context socket` helper.
 For a different discovery mechanism, supply `resolve(timeout_ms, done)`. On startup, done is absent
 and the resolver returns the identity or nil and an error. During recovery, call done with those values
 on the main loop. The default timeout is 2000 ms. If you already have the identity, pass
