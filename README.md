@@ -8,7 +8,7 @@ Asynchronous native Zellij actions and the full generated protobuf contract for 
 
 With lazy.nvim, add `{ "lanej/zellij-client.nvim" }`, or declare it as a dependency of your integration. The package installs no mappings and needs no setup call.
 
-Requires Neovim 0.11.5+ with LuaJIT on macOS or Linux. The supported server is [lanej/Zellij 0.46.0 at `256a2479`](https://github.com/lanej/zellij/tree/256a247936750a5490e337f40ea74cb35e094ed3), using `contract_version_1`. Compatibility with other revisions is unverified.
+Requires Neovim 0.11.5+ with LuaJIT on macOS or Linux. The supported server is [lanej/Zellij 0.46.0 at `a031f480`](https://github.com/lanej/zellij/tree/a031f480dd780bcb177b7a450d7aa6beb0d0a66d), using `contract_version_1`. Compatibility with other revisions is unverified.
 
 ## Develop
 

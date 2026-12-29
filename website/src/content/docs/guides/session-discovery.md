@@ -15,8 +15,4 @@ If you use a custom socket directory, retain that configuration when resolving t
 
 ## Focus ownership
 
-[My dotfiles](https://github.com/lanej/dotfiles) use Navigator for editor splits and call `client:move_focus()` at the boundary. The client checks the active terminal, tab and fullscreen state twice and requires one attached client. If a transport error interrupts those reads, the client resolves the session again and restarts the checks once.
-
-The runtime can choose the last active client for CLI actions even when given a client ID. Raw action callers must check ownership themselves.
-
-Socket identity validation prevents silently inheriting a replaced socket. It does not make a sequence of separate server requests atomic. If a reply is lost after a mutation, report uncertainty and inspect state before deciding what to do next.
+[My dotfiles](https://github.com/lanej/dotfiles) use Navigator for editor splits and call `client:move_focus()` at the boundary. The server verifies the source terminal, active tab, fullscreen state and sole attached client immediately before moving focus. A stale socket or failed connection can trigger one resolution before sending. Losing the reply after writing leaves the outcome unknown. The client never resends that move.

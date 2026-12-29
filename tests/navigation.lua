@@ -1,58 +1,42 @@
-local function check(mode)
-	local resolutions, moves, reads = 0, 0, 0
+local wire = require("zellij.protobuf")
+for _, mode in ipairs({ "left", "right", "up", "down", "previous", "unsent", "lost", "invalid" }) do
+	local resolves, calls, replies = 0, 0, 0
 	local client = assert(require("zellij").current({
 		terminal_id = 0,
 		resolve = function(_, done)
-			resolutions = resolutions + 1
-			local identity = { "/session", 1, resolutions }
+			resolves = resolves + 1
+			local id = { "/test", 1, resolves }
 			if done then
-				done(identity)
+				done(id)
 			else
-				return identity
+				return id
 			end
 		end,
 	}))
-	function client:request(action, options, done)
-		assert(options.terminal_id == 0)
-		if options.read_only then
-			reads = reads + 1
-		end
-		if mode == "loss" and reads == 5 then
-			return done("EOF", nil, nil, true)
-		end
-		local id = mode == "changed" and reads > 3 and 2 or resolutions
-		if action.list_clients then
-			local header = "CLIENT_ID ZELLIJ_PANE_ID RUNNING_COMMAND"
-			done(nil, mode == "scrollback" and header or header .. "\n" .. id .. " terminal_0 nvim")
-		elseif action.list_tabs then
-			done(
-				nil,
-				vim.json.encode({ { tab_id = 1, other_focused_clients = mode == "shared" and { 1, 2 } or { id } } })
-			)
-		elseif action.list_panes then
-			done(nil, vim.json.encode({ { id = 0, tab_id = 1, is_focused = true, is_fullscreen = mode == "zoom" } }))
+	local direction = (mode == "unsent" or mode == "lost") and "left" or mode
+	function client:request(action, opts, done)
+		calls = calls + 1
+		assert(not opts.read_only and opts.terminal_id == 0)
+		local msg = wire.decode("Action", wire.encode("Action", action)).focus_from_pane
+		assert(msg.source_pane_id == 0)
+		if direction == "previous" then
+			assert(msg.direction == nil)
 		else
-			assert(options.client_id == resolutions)
-			if mode == "previous" then
-				assert(action.focus_last_pane)
-			else
-				assert(action.move_focus.direction == require("zellij.protobuf").enum("Direction").DIRECTION_LEFT)
-			end
-			moves = moves + 1
+			assert(msg.direction == wire.enum("Direction")["DIRECTION_" .. direction:upper()])
+		end
+		if mode == "unsent" and calls == 1 then
+			done("stale", nil, nil, true, true)
+		elseif mode == "lost" then
+			done("lost", nil, nil, true)
+		else
 			done(nil, "")
 		end
 	end
-	local called = false
-	client:move_focus(mode == "previous" and "previous" or "left", function(err)
-		assert(not called and (err ~= nil) == (mode == "shared"), tostring(err))
-		called = true
+	client:move_focus(direction, function(err)
+		replies = replies + 1
+		assert((err ~= nil) == (mode == "lost" or mode == "invalid"), tostring(err))
 	end)
-	assert(called and moves == ((mode == "shared" or mode == "changed" or mode == "zoom") and 0 or 1), mode)
-	if mode == "loss" then
-		assert(reads == 11 and resolutions == 2)
-	end
+	assert(replies == 1 and calls == (mode == "invalid" and 0 or mode == "unsent" and 2 or 1), mode)
+	assert(resolves == (mode == "unsent" and 2 or 1))
 	client:close()
-end
-for _, mode in ipairs({ "loss", "scrollback", "shared", "changed", "zoom", "previous" }) do
-	check(mode)
 end
